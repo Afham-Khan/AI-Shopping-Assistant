@@ -20,17 +20,16 @@ import '../../notifications/providers/notifications_providers.dart';
 import '../providers/room_providers.dart';
 import 'room/room_section.dart';
 import 'widgets/ask_bar.dart';
+import 'widgets/featured_carousel.dart';
 import 'widgets/home_sections.dart';
 import 'widgets/parallax_deals_rail.dart';
 import 'widgets/scroll_depth.dart';
-import 'widgets/scroll_story.dart';
 
 /// Home, composed as a calm story: greeting and "Ask Zel" (they compress as
-/// the page scrolls), the scroll-driven featured product (it lands on open and
-/// moves with the very first scroll), the interactive room (hero, with depth
-/// parallax), flash deals, personal picks, the Discover entry, then trending
-/// and Zel's tools. All scroll motion is paint-only and static under reduced
-/// motion.
+/// the page scrolls), the auto-sliding featured product carousel, the
+/// interactive room (hero, with depth parallax), flash deals, personal picks,
+/// the Discover entry, then trending and Zel's tools. All scroll motion is
+/// paint-only and static under reduced motion.
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
@@ -66,18 +65,21 @@ class HomeScreen extends ConsumerWidget {
                 ),
               ),
             ),
-            // the signature scroll moment sits in the first screen so the very
-            // first scroll moves it; its space is held while the feed loads
+            // featured carousel sits in the first screen; its space is held
+            // while the feed loads
             ...switch (feed) {
               AsyncValue(:final value?) => [
-                if (_featured(value) case final featured?)
-                  _Box(top: AppSpacing.xl, child: ScrollStory(product: featured)),
+                if (_featuredProducts(value) case final featured when featured.isNotEmpty)
+                  _Box(
+                    top: AppSpacing.xl,
+                    child: FeaturedCarousel(products: featured),
+                  ),
               ],
               AsyncValue(hasError: true) => const <Widget>[],
               _ => const [
                 _Box(
                   top: AppSpacing.xl,
-                  child: Skeleton(height: 240, borderRadius: AppRadii.sheetAll),
+                  child: Skeleton(height: 314, borderRadius: AppRadii.sheetAll),
                 ),
               ],
             },
@@ -111,14 +113,22 @@ class HomeScreen extends ConsumerWidget {
     const _Rail(top: AppSpacing.sm, child: ProductRail.loading()),
   ];
 
-  /// The featured product for the scroll moment: best rated with a photo.
-  static ProductSummary? _featured(HomeFeed feed) {
-    for (final list in [feed.topRated, feed.trending, feed.flashDeals, feed.newArrivals]) {
-      for (final p in list) {
-        if (p.thumbnail != null) return p;
-      }
+  /// Up to 5 products with a photo for the carousel: best rated first, then
+  /// filled from trending, flash deals and new arrivals (no duplicates).
+  static List<ProductSummary> _featuredProducts(HomeFeed feed) {
+    final products = <ProductSummary>[];
+    final seen = <int>{};
+    for (final product in [
+      ...feed.topRated,
+      ...feed.trending,
+      ...feed.flashDeals,
+      ...feed.newArrivals,
+    ]) {
+      if (product.thumbnail == null || !seen.add(product.id)) continue;
+      products.add(product);
+      if (products.length == 5) break;
     }
-    return null;
+    return products;
   }
 
   List<Widget> _content(BuildContext context, WidgetRef ref, HomeFeed feed) {
